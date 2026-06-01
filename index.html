@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>CoinWatch</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,wght@0,400;0,600;0,700;0,800;0,900;1,400&display=swap');
+
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{--coin:#FFD700;--coin2:#FF8C00;--red:#FE2C55;--text:#fff;--sub:rgba(255,255,255,0.6)}
+
+html,body{background:#000;color:var(--text);font-family:'DM Sans',sans-serif;height:100%;overflow:hidden;user-select:none}
+
+#app{width:100%;max-width:430px;height:100dvh;margin:0 auto;position:relative;overflow:hidden;background:#000}
+
+/* ── FEED CONTAINER ── */
+#feed{position:absolute;inset:0;transition:transform .45s cubic-bezier(.4,0,.2,1)}
+
+/* ── SLIDE ── */
+.slide{position:absolute;width:100%;height:100dvh;overflow:hidden;background:#000}
+.slide-bg{position:absolute;inset:0;background-size:cover;background-position:center}
+
+/* VIDEO element */
+.slide video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:1}
+
+/* fallback gradient if no video */
+.slide-bg-fallback{position:absolute;inset:0;z-index:0}
+
+/* dark overlay for readability */
+.slide::after{content:'';position:absolute;inset:0;background:linear-gradient(to top,rgba(0,0,0,.75) 0%,rgba(0,0,0,.1) 40%,rgba(0,0,0,.1) 70%,rgba(0,0,0,.3) 100%);z-index:2;pointer-events:none}
+
+/* ── SIDE ACTIONS ── */
+.side{position:absolute;right:10px;bottom:140px;display:flex;flex-direction:column;align-items:center;gap:18px;z-index:10}
+.s-avatar{width:46px;height:46px;border-radius:50%;border:2.5px solid #fff;overflow:hidden;position:relative;margin-bottom:6px}
+.s-avatar img,.s-avatar video{width:100%;height:100%;object-fit:cover}
+.s-avatar-fallback{width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:22px}
+.s-plus{position:absolute;bottom:-8px;left:50%;transform:translateX(-50%);width:20px;height:20px;border-radius:50%;background:var(--red);color:#fff;font-size:15px;font-weight:700;display:flex;align-items:center;justify-content:center;line-height:1}
+.s-btn{display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer}
+.s-icon{width:46px;height:46px;border-radius:50%;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.1);display:flex;align-items:center;justify-content:center;font-size:23px;backdrop-filter:blur(6px);transition:transform .15s}
+.s-btn:active .s-icon{transform:scale(.85)}
+.s-lbl{font-size:11px;font-weight:600;color:#fff}
+
+/* ── CAPTION ── */
+.caption{position:absolute;bottom:130px;left:14px;right:68px;z-index:10}
+.cap-user{font-size:15px;font-weight:800;margin-bottom:4px}
+.cap-desc{font-size:13px;color:rgba(255,255,255,.88);line-height:1.45;margin-bottom:6px}
+.cap-sound{font-size:12px;color:rgba(255,255,255,.6);display:flex;align-items:center;gap:4px}
+
+/* ── BOTTOM ZONE ── */
+.bottom-zone{position:absolute;bottom:0;left:0;right:0;z-index:10;padding:40px 14px 22px}
+
+/* coin timeline */
+.tl-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.tl-earn{font-size:13px;font-weight:700;color:var(--coin);display:flex;align-items:center;gap:5px}
+.tl-x2{font-size:12px;font-weight:800;background:linear-gradient(135deg,var(--coin2),var(--coin));color:#000;padding:3px 10px;border-radius:20px;animation:x2pulse 1.8s ease-in-out infinite}
+@keyframes x2pulse{0%,100%{transform:scale(1);box-shadow:0 0 0 0 rgba(255,215,0,.5)}50%{transform:scale(1.07);box-shadow:0 0 0 8px rgba(255,215,0,0)}}
+
+.tl-track{position:relative;height:8px;background:rgba(255,255,255,.18);border-radius:4px;overflow:visible;margin-bottom:10px}
+.tl-fill{height:100%;background:linear-gradient(90deg,#FF6B35,var(--coin),#ffe066);border-radius:4px;width:0%;transition:width .1s linear;box-shadow:0 0 10px rgba(255,215,0,.5)}
+.tl-markers{position:absolute;top:-9px;left:0;right:0;height:26px;pointer-events:none}
+.mk{position:absolute;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:2px}
+.mk-coin{width:26px;height:26px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff8b0,var(--coin),var(--coin2));border:2px solid rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;font-size:12px;transition:all .4s cubic-bezier(.175,.885,.32,1.275);box-shadow:0 2px 10px rgba(255,215,0,.5)}
+.mk-val{font-size:9px;font-weight:800;color:var(--coin);text-shadow:0 1px 3px rgba(0,0,0,.8);white-space:nowrap;opacity:0;transition:opacity .3s}
+.mk.visible .mk-val{opacity:1}
+.mk.collected .mk-coin{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.15);box-shadow:none;transform:scale(.7)}
+.mk.collected .mk-val{opacity:0}
+.mk.collecting .mk-coin{animation:mk-burst .6s cubic-bezier(.175,.885,.32,1.275) forwards}
+@keyframes mk-burst{0%{transform:scale(1)}40%{transform:scale(2.3);box-shadow:0 0 25px var(--coin),0 0 50px rgba(255,215,0,.4)}70%{transform:scale(.4);opacity:.2}100%{transform:scale(.7);opacity:.1}}
+
+/* video progress */
+.vp-times{display:flex;justify-content:space-between;font-size:11px;color:rgba(255,255,255,.5);margin-bottom:5px;font-variant-numeric:tabular-nums}
+.vp-bar{height:3px;background:rgba(255,255,255,.2);border-radius:2px;position:relative}
+.vp-fill{height:100%;background:rgba(255,255,255,.9);border-radius:2px;width:0%;transition:width .1s linear;position:relative}
+.vp-fill::after{content:'';position:absolute;right:-5px;top:-3.5px;width:10px;height:10px;border-radius:50%;background:#fff;box-shadow:0 0 6px rgba(255,255,255,.7)}
+
+/* ── COIN COUNTER (top right) ── */
+#cc{position:fixed;top:18px;right:16px;display:flex;align-items:center;gap:7px;background:rgba(0,0,0,.55);backdrop-filter:blur(14px);border:1.5px solid rgba(255,215,0,.4);border-radius:26px;padding:8px 14px;z-index:40;box-shadow:0 0 20px rgba(255,215,0,.12)}
+#cc-val{font-size:17px;font-weight:800;color:var(--coin);min-width:30px;text-align:right;transition:color .2s;font-variant-numeric:tabular-nums}
+#cc.bump #cc-val{animation:bump .3s ease}
+@keyframes bump{0%{transform:scale(1)}50%{transform:scale(1.35);color:#fff}100%{transform:scale(1)}}
+
+/* ── FLOATING COINS ── */
+.float-pop{position:fixed;pointer-events:none;z-index:50;font-weight:800;color:var(--coin);text-shadow:0 0 14px rgba(255,215,0,.9),0 2px 4px rgba(0,0,0,.9);font-size:22px;opacity:0}
+.float-pop.go{animation:fpop 1.1s cubic-bezier(.25,.46,.45,.94) forwards}
+@keyframes fpop{0%{opacity:1;transform:translateY(0) scale(.7)}25%{transform:translateY(-25px) scale(1.2)}100%{opacity:0;transform:translateY(-90px) scale(.85)}}
+
+/* ── X2 MODAL ── */
+#x2{position:fixed;inset:0;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center;z-index:60;opacity:0;pointer-events:none;transition:opacity .4s;backdrop-filter:blur(8px)}
+#x2.show{opacity:1;pointer-events:auto}
+.x2-card{background:linear-gradient(145deg,#141400,#221b00,#1c1100);border:1.5px solid rgba(255,215,0,.65);border-radius:28px;padding:36px 28px;text-align:center;width:310px;box-shadow:0 0 90px rgba(255,215,0,.28),0 20px 60px rgba(0,0,0,.6);animation:cardin .5s cubic-bezier(.175,.885,.32,1.275) forwards}
+@keyframes cardin{from{transform:scale(.4) rotate(-8deg);opacity:0}to{transform:scale(1) rotate(0);opacity:1}}
+.x2-trophy{font-size:64px;display:block;margin-bottom:6px;animation:trophyin .6s .25s both}
+@keyframes trophyin{from{transform:translateY(-20px) rotate(-12deg);opacity:0}to{transform:none;opacity:1}}
+.x2-title{font-size:36px;font-weight:900;background:linear-gradient(135deg,var(--coin2),var(--coin),#fff8aa);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;margin-bottom:7px;line-height:1}
+.x2-sub{font-size:14px;color:rgba(255,255,255,.65);margin-bottom:20px;line-height:1.6}
+.x2-amount{font-size:50px;font-weight:900;margin-bottom:8px;line-height:1}
+.x2-amount .n{color:var(--coin)}
+.x2-prev{font-size:13px;color:rgba(255,255,255,.4);margin-bottom:22px;text-decoration:line-through}
+.x2-cta{background:linear-gradient(135deg,var(--coin2),var(--coin));color:#000;border:none;border-radius:50px;padding:16px 0;font-size:16px;font-weight:800;cursor:pointer;width:100%;letter-spacing:.3px;transition:transform .15s,box-shadow .15s;box-shadow:0 6px 22px rgba(255,165,0,.45);font-family:'DM Sans',sans-serif}
+.x2-cta:active{transform:scale(.95)}
+
+/* confetti */
+.cf{position:fixed;border-radius:2px;top:-10px;animation:cffall linear forwards;z-index:65}
+@keyframes cffall{0%{transform:translateY(0) rotate(0) scaleX(1);opacity:1}80%{opacity:1}100%{transform:translateY(110vh) rotate(900deg) scaleX(-1);opacity:0}}
+
+/* swipe hint */
+#swipe-hint{position:fixed;bottom:160px;left:50%;transform:translateX(-50%);text-align:center;pointer-events:none;z-index:15;opacity:0;animation:shinshow 3s ease 2s forwards}
+@keyframes shinshow{0%{opacity:0}15%{opacity:1}75%{opacity:1}100%{opacity:0}}
+.sh-arr{font-size:26px;animation:sarr .5s ease infinite alternate}
+@keyframes sarr{from{transform:translateY(0)}to{transform:translateY(-9px)}}
+.sh-txt{font-size:12px;color:rgba(255,255,255,.5);margin-top:3px}
+
+/* slide transition */
+.slide-enter{transform:translateY(100%)}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- FEED -->
+  <div id="feed"></div>
+
+  <!-- COIN COUNTER -->
+  <div id="cc">
+    <span style="font-size:18px">🪙</span>
+    <span id="cc-val">0</span>
+  </div>
+
+  <!-- SWIPE HINT -->
+  <div id="swipe-hint">
+    <div class="sh-arr">↑</div>
+    <div class="sh-txt">swipe up for next video</div>
+  </div>
+
+  <!-- X2 MODAL -->
+  <div id="x2">
+    <div class="x2-card">
+      <span class="x2-trophy">🏆</span>
+      <div class="x2-title">×2 BONUS!</div>
+      <div class="x2-sub">You watched till the end!<br>Your coins are doubled!</div>
+      <div class="x2-amount"><span class="n" id="x2n">0</span> 🪙</div>
+      <div class="x2-prev" id="x2prev"></div>
+      <button class="x2-cta" id="x2btn">Collect & keep watching!</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ─────────────────────────────────────────
+// CONFIG — edit here
+// ─────────────────────────────────────────
+const DURATION = 10; // seconds per video
+
+// Videos array — add your footage here!
+// Each item: { src: 'path/to/video.mp4', user, desc, likes, comments }
+// Leave src empty ('') to use animated gradient fallback
+const VIDEOS = [
+  {
+    src:'v1.mp4',  // ← replace with your video path, e.g. 'video1.mp4'
+    user: '@creative_vibes',
+    desc: 'Watch & earn coins 🪙 Stay till the end for ×2 bonus!',
+    likes: '48.2K', comments: '1.3K',
+    gradient: 'linear-gradient(160deg,#0d0d1a,#0a1628,#071020)',
+    accent1: 'rgba(254,44,85,.25)', accent2: 'rgba(0,140,255,.2)',
+  },
+  {
+    src:'v2.mp4',  // ← replace with your video path, e.g. 'video2.mp4'
+    user: '@money_moves',
+    desc: 'Keep watching, coins dropping every second 💰',
+    likes: '92.1K', comments: '3.4K',
+    gradient: 'linear-gradient(160deg,#0a1a0a,#081808,#020a02)',
+    accent1: 'rgba(0,200,80,.22)', accent2: 'rgba(255,215,0,.18)',
+  },
+  {
+    src:'v3.mp4',  // ← replace with your video path
+    user: '@coin_king',
+    desc: '1000 coins waiting for you at the end! 🏆',
+    likes: '120K', comments: '8.7K',
+    gradient: 'linear-gradient(160deg,#1a0a00,#200f00,#100500)',
+    accent1: 'rgba(255,140,0,.25)', accent2: 'rgba(255,44,85,.18)',
+  },
+  {
+    src:'v4.mp4',
+    user: '@daily_earner',
+    desc: 'Easy coins, just watch! Come back every day 🔥',
+    likes: '33.5K', comments: '991',
+    gradient: 'linear-gradient(160deg,#0a001a,#100028,#050010)',
+    accent1: 'rgba(120,0,255,.3)', accent2: 'rgba(0,200,255,.2)',
+  },
+  {
+    src:'v5.mp4',
+    user: '@bonus_drop',
+    desc: 'Stick around for the biggest ×2 drop of the day 💎',
+    likes: '75.0K', comments: '2.1K',
+    gradient: 'linear-gradient(160deg,#001a1a,#002028,#000f10)',
+    accent1: 'rgba(0,220,200,.22)', accent2: 'rgba(0,100,255,.2)',
+  },
+];
+
+// Coin markers per video: [{ pos: 0..1, amount }]
+// These define where on the timeline each payout happens
+const COIN_MARKERS = [
+  { pos: 0.12, amount: 120 },
+  { pos: 0.25, amount: 180 },
+  { pos: 0.40, amount: 150 },
+  { pos: 0.55, amount: 220 },
+  { pos: 0.70, amount: 170 },
+  { pos: 0.85, amount: 160 },
+  // total before ×2 = 1000; after ×2 = 2000
+];
+
+// ─────────────────────────────────────────
+// STATE
+// ─────────────────────────────────────────
+let totalCoins = 0;
+let displayedCoins = 0; // for smooth counting animation
+let sessionCoins = 0;
+let collected = new Set();
+let playing = true;
+let x2Done = false;
+let elapsed = 0;
+let lastTs = null;
+let currentSlide = 0;
+let transitioning = false;
+let videoEl = null; // current <video> element
+
+// ─────────────────────────────────────────
+// BUILD SLIDES
+// ─────────────────────────────────────────
+const feed = document.getElementById('feed');
+
+function buildSlide(idx) {
+  const v = VIDEOS[idx % VIDEOS.length];
+  const slide = document.createElement('div');
+  slide.className = 'slide';
+  slide.style.top = (idx * 100) + 'dvh';
+  slide.style.top = (idx * 100) + '%'; // fallback
+
+  // Background
+  const bg = document.createElement('div');
+  bg.className = 'slide-bg-fallback';
+  bg.style.background = v.gradient;
+
+  if (v.src) {
+    const vid = document.createElement('video');
+    vid.src = v.src;
+    vid.loop = true;
+    vid.muted = true;
+    vid.playsInline = true;
+    vid.autoplay = false; // we control playback
+    vid.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:1';
+    slide.appendChild(vid);
+  } else {
+    // animated gradient blobs
+    bg.innerHTML = `
+      <div style="position:absolute;inset:0;background:${v.gradient}"></div>
+      <div style="position:absolute;inset:0;background:radial-gradient(ellipse at 20% 30%,${v.accent1} 0%,transparent 55%),radial-gradient(ellipse at 80% 70%,${v.accent2} 0%,transparent 55%)"></div>
+      <div style="position:absolute;width:220px;height:220px;border-radius:50%;filter:blur(55px);background:${v.accent1};top:5%;left:-5%;animation:drift 12s ease-in-out infinite"></div>
+      <div style="position:absolute;width:170px;height:170px;border-radius:50%;filter:blur(45px);background:${v.accent2};top:45%;right:-5%;animation:drift 9s ease-in-out infinite;animation-delay:-4s"></div>
+    `;
+  }
+  slide.appendChild(bg);
+
+  // Caption
+  slide.innerHTML += `
+    <div class="caption">
+      <div class="cap-user">${v.user}</div>
+      <div class="cap-desc">${v.desc}</div>
+      <div class="cap-sound">♪ original sound – ${v.user.slice(1)}</div>
+    </div>
+  `;
+
+  // Side actions
+  slide.innerHTML += `
+    <div class="side">
+      <div style="position:relative;margin-bottom:6px">
+        <div class="s-avatar"><div class="s-avatar-fallback">${['🎨','💰','👑','🔥','💎'][idx%5]}</div></div>
+        <div class="s-plus">+</div>
+      </div>
+      <div class="s-btn" data-like="${idx}">
+        <div class="s-icon">❤️</div>
+        <span class="s-lbl">${v.likes}</span>
+      </div>
+      <div class="s-btn">
+        <div class="s-icon">💬</div>
+        <span class="s-lbl">${v.comments}</span>
+      </div>
+      <div class="s-btn">
+        <div class="s-icon">↗️</div>
+        <span class="s-lbl">Share</span>
+      </div>
+    </div>
+  `;
+
+  // Bottom zone (timeline + progress)
+  const bz = document.createElement('div');
+  bz.className = 'bottom-zone';
+  bz.style.background = 'linear-gradient(to top,rgba(0,0,0,.82) 0%,transparent 100%)';
+  bz.innerHTML = `
+    <div class="tl-head">
+      <div class="tl-earn">🪙 Earn coins while watching</div>
+      <div class="tl-x2">×2 at end!</div>
+    </div>
+    <div class="tl-track">
+      <div class="tl-fill" id="tl-fill-${idx}"></div>
+      <div class="tl-markers" id="tl-markers-${idx}"></div>
+    </div>
+    <div class="vp-times">
+      <span id="cur-${idx}">0:00</span>
+      <span>0:10</span>
+    </div>
+    <div class="vp-bar">
+      <div class="vp-fill" id="vp-fill-${idx}"></div>
+    </div>
+  `;
+  slide.appendChild(bz);
+
+  feed.appendChild(slide);
+  buildMarkers(idx);
+}
+
+function buildMarkers(idx) {
+  const c = document.getElementById('tl-markers-' + idx);
+  if (!c) return;
+  c.innerHTML = '';
+  COIN_MARKERS.forEach((m, i) => {
+    const el = document.createElement('div');
+    el.className = 'mk';
+    el.id = `mk-${idx}-${i}`;
+    el.style.left = (m.pos * 100) + '%';
+    el.innerHTML = `<div class="mk-coin">🪙</div><div class="mk-val">+${m.amount}</div>`;
+    c.appendChild(el);
+    // show label after tiny delay so it fades in
+    setTimeout(() => el.classList.add('visible'), 100 + i * 80);
+  });
+}
+
+// Build enough slides
+for (let i = 0; i < VIDEOS.length; i++) buildSlide(i);
+// Scroll feed to currentSlide position
+function positionFeed() {
+  feed.style.transform = `translateY(${-currentSlide * 100}dvh)`;
+  // fallback
+  feed.style.transform = `translateY(calc(${-currentSlide} * 100dvh))`;
+}
+positionFeed();
+
+// ─────────────────────────────────────────
+// VIDEO PLAYBACK
+// ─────────────────────────────────────────
+function playCurrentVideo() {
+  const slide = feed.children[currentSlide];
+  if (!slide) return;
+  const vid = slide.querySelector('video');
+  if (vid) {
+    vid.currentTime = 0;
+    vid.play().catch(() => {});
+    videoEl = vid;
+  } else {
+    videoEl = null;
+  }
+}
+
+function pauseVideo(idx) {
+  const slide = feed.children[idx];
+  if (!slide) return;
+  const vid = slide.querySelector('video');
+  if (vid) vid.pause();
+}
+
+// ─────────────────────────────────────────
+// COIN COUNTER SMOOTH ANIMATION
+// ─────────────────────────────────────────
+let countTarget = 0;
+let countAnimId = null;
+
+function animateCount(target) {
+  countTarget = target;
+  if (countAnimId) return;
+  function step() {
+    const diff = countTarget - displayedCoins;
+    if (Math.abs(diff) < 1) {
+      displayedCoins = countTarget;
+      document.getElementById('cc-val').textContent = Math.round(displayedCoins);
+      countAnimId = null;
+      return;
+    }
+    displayedCoins += diff * 0.12;
+    document.getElementById('cc-val').textContent = Math.round(displayedCoins);
+    countAnimId = requestAnimationFrame(step);
+  }
+  countAnimId = requestAnimationFrame(step);
+}
+
+function bumpCC() {
+  const cc = document.getElementById('cc');
+  cc.classList.remove('bump');
+  void cc.offsetWidth;
+  cc.classList.add('bump');
+  setTimeout(() => cc.classList.remove('bump'), 400);
+}
+
+// ─────────────────────────────────────────
+// FLOATING COIN POPUPS
+// ─────────────────────────────────────────
+function spawnFloat(amount, x, y) {
+  const el = document.createElement('div');
+  el.className = 'float-pop';
+  el.textContent = '+' + amount + ' 🪙';
+  el.style.left = (x || (window.innerWidth - 100)) + 'px';
+  el.style.top = (y || (window.innerHeight - 220)) + 'px';
+  document.getElementById('app').appendChild(el);
+  void el.offsetWidth;
+  el.classList.add('go');
+  setTimeout(() => el.remove(), 1200);
+}
+
+// ─────────────────────────────────────────
+// COLLECT MARKER
+// ─────────────────────────────────────────
+function collectMarker(vidIdx, mIdx) {
+  const key = `${vidIdx}-${mIdx}`;
+  if (collected.has(key)) return;
+  collected.add(key);
+
+  const mk = document.getElementById(`mk-${vidIdx}-${mIdx}`);
+  if (mk) {
+    mk.classList.add('collecting');
+    setTimeout(() => mk.classList.add('collected'), 600);
+    // get position for float popup
+    const rect = mk.getBoundingClientRect();
+    setTimeout(() => spawnFloat(COIN_MARKERS[mIdx].amount, rect.left - 10, rect.top - 60), 200);
+  }
+
+  const amt = COIN_MARKERS[mIdx].amount;
+  sessionCoins += amt;
+  totalCoins += amt;
+  animateCount(totalCoins);
+  bumpCC();
+}
+
+// ─────────────────────────────────────────
+// X2 MODAL
+// ─────────────────────────────────────────
+function showX2() {
+  playing = false;
+  const bonus = sessionCoins; // double = add same amount again
+  totalCoins += bonus;
+  animateCount(totalCoins);
+  bumpCC();
+  document.getElementById('x2n').textContent = totalCoins.toLocaleString();
+  document.getElementById('x2prev').textContent = sessionCoins + ' → ' + (sessionCoins * 2) + ' 🪙';
+  document.getElementById('x2').classList.add('show');
+  confetti();
+}
+
+document.getElementById('x2btn').addEventListener('click', () => {
+  document.getElementById('x2').classList.remove('show');
+});
+
+function confetti() {
+  const cols = ['#FFD700','#FFA500','#FE2C55','#25F4EE','#fff','#9b59b6','#2ecc71'];
+  for (let i = 0; i < 50; i++) {
+    const el = document.createElement('div');
+    el.className = 'cf';
+    el.style.left = Math.random() * 100 + '%';
+    el.style.background = cols[i % cols.length];
+    el.style.animationDelay = Math.random() * 1.2 + 's';
+    el.style.animationDuration = (1.8 + Math.random() * 1.4) + 's';
+    el.style.width = el.style.height = (5 + Math.random() * 7) + 'px';
+    el.style.borderRadius = Math.random() > .5 ? '50%' : '2px';
+    document.getElementById('app').appendChild(el);
+    setTimeout(() => el.remove(), 3500);
+  }
+}
+
+// ─────────────────────────────────────────
+// TICK
+// ─────────────────────────────────────────
+function fmt(s) { return '0:' + String(Math.floor(s)).padStart(2,'0'); }
+
+function updateBars() {
+  const p = Math.min(elapsed / DURATION, 1);
+  const i = currentSlide;
+  const f = document.getElementById('tl-fill-' + i);
+  const v = document.getElementById('vp-fill-' + i);
+  const t = document.getElementById('cur-' + i);
+  if (f) f.style.width = (p * 100) + '%';
+  if (v) v.style.width = (p * 100) + '%';
+  if (t) t.textContent = fmt(elapsed);
+}
+
+function tick(ts) {
+  if (!playing) { lastTs = null; requestAnimationFrame(tick); return; }
+  if (lastTs === null) lastTs = ts;
+  const dt = (ts - lastTs) / 1000;
+  lastTs = ts;
+  elapsed = Math.min(elapsed + dt, DURATION);
+
+  updateBars();
+
+  const p = elapsed / DURATION;
+  COIN_MARKERS.forEach((m, i) => {
+    if (p >= m.pos) collectMarker(currentSlide, i);
+  });
+
+  if (elapsed >= DURATION && !x2Done) {
+    x2Done = true;
+    showX2();
+  }
+
+  requestAnimationFrame(tick);
+}
+
+// ─────────────────────────────────────────
+// SWIPE / SCROLL
+// ─────────────────────────────────────────
+function goNext() {
+  if (transitioning) return;
+  transitioning = true;
+
+  pauseVideo(currentSlide);
+
+  // build next slide if needed
+  if (currentSlide + 1 >= feed.children.length) {
+    buildSlide(currentSlide + 1);
+  }
+
+  currentSlide++;
+
+  // reset state
+  elapsed = 0;
+  sessionCoins = 0;
+  collected.clear();
+  x2Done = false;
+  playing = true;
+  lastTs = null;
+
+  // animate
+  feed.style.transition = 'transform .45s cubic-bezier(.4,0,.2,1)';
+  positionFeed();
+
+  setTimeout(() => {
+    feed.style.transition = '';
+    transitioning = false;
+    playCurrentVideo();
+  }, 480);
+}
+
+// Touch swipe
+let touchStartY = 0;
+let touchStartTime = 0;
+
+document.addEventListener('touchstart', e => {
+  touchStartY = e.touches[0].clientY;
+  touchStartTime = Date.now();
+}, { passive: true });
+
+document.addEventListener('touchend', e => {
+  const dy = touchStartY - e.changedTouches[0].clientY;
+  const dt = Date.now() - touchStartTime;
+  if (dy > 60 && dt < 500) goNext(); // swipe up
+}, { passive: true });
+
+// Wheel / trackpad
+let wheelLock = false;
+document.addEventListener('wheel', e => {
+  if (wheelLock) return;
+  if (e.deltaY > 40) {
+    wheelLock = true;
+    goNext();
+    setTimeout(() => wheelLock = false, 700);
+  }
+}, { passive: true });
+
+// Like button
+document.addEventListener('click', e => {
+  const btn = e.target.closest('.s-btn[data-like]');
+  if (btn) {
+    const icon = btn.querySelector('.s-icon');
+    icon.style.transform = 'scale(1.5)';
+    setTimeout(() => icon.style.transform = '', 200);
+  }
+});
+
+// ─────────────────────────────────────────
+// INIT
+// ─────────────────────────────────────────
+// inline style for drift animation (used by gradient blobs)
+const styleEl = document.createElement('style');
+styleEl.textContent = `@keyframes drift{0%,100%{transform:translate(0,0) scale(1)}25%{transform:translate(25px,-20px) scale(1.1)}50%{transform:translate(-15px,30px) scale(.9)}75%{transform:translate(30px,10px) scale(1.06)}}`;
+document.head.appendChild(styleEl);
+
+// Use percentage-based positioning for compatibility
+Array.from(feed.children).forEach((slide, i) => {
+  slide.style.position = 'absolute';
+  slide.style.top = '0';
+  slide.style.left = '0';
+  slide.style.width = '100%';
+  slide.style.height = '100dvh';
+  slide.style.transform = `translateY(${i * 100}%)`;
+});
+
+function positionFeed2() {
+  feed.style.transform = `translateY(calc(${-currentSlide * 100}%))`;
+}
+// override positionFeed
+window.positionFeed = positionFeed2;
+positionFeed2();
+
+playCurrentVideo();
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
